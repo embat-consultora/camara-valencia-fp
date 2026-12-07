@@ -112,6 +112,9 @@ idiomasRequisitos = [
     "Inglés", "Valenciano", "Castellano", "Francés", "Alemán",
     "Italiano", "Portugués", "Chino", "Árabe",
 ]
+tipo_documento_empresa = ["CIF", "NIF", "NIE"]
+tipo_documento = ["DNI", "NIE", "Pasaporte"]
+tiposEmpresa = ["Privada", "Concertada", "Pública"]
 nivelesIdioma = ["A1", "A2", "B1", "B2", "C1", "C2", "Nativo"]
 skillsRequisitos = [
     "Trabajo en equipo",
@@ -132,24 +135,143 @@ tipoPracticas= [
                     "Autogestionada",
                     "Asignada por el Centro"
                 ]
-sectorEmpresa = [
-  "Comercio minorista y mayorista",
-  "Turismo y hostelería",
-  "Servicios profesionales y empresariales",
-  "Transporte, logística y actividades portuarias",
-  "Industria manufacturera",
-  "Automoción, maquinaria y bienes de equipo",
-  "Industria cerámica",
-  "Metalurgia y productos metálicos",
-  "Químico y materias plásticas",
-  "Agroalimentario y transformación de alimentos",
-  "Agricultura y ganadería",
-  "Tecnología, innovación y startups",
-  "Energías renovables y sostenibilidad",
-  "Construcción e infraestructuras",
-  "Educación, salud y servicios sociales",
-  "Otros"
-]
+# Grupo de actividad (sector) -> actividades principales
+actividadesPorSector = {
+    "Actividades administrativas y servicios auxiliares": [
+        "Actividades administrativas de oficina y otras actividades auxiliares a las empresas",
+        "Actividades de agencias de viajes, operadores turísticos, servicios de reservas y actividades relacionadas con los mismos",
+        "Actividades de alquiler",
+        "Actividades de seguridad e investigación",
+        "Actividades relacionadas con el empleo",
+        "Servicios a edificios y actividades de jardinería",
+    ],
+    "Actividades artísticas, recreativas y de entretenimiento": [
+        "Actividades de bibliotecas, archivos, museos y otras actividades culturales",
+        "Actividades de creación, artísticas y espectáculos",
+        "Actividades de juegos de azar y apuestas",
+        "Actividades deportivas, recreativas y de entretenimiento",
+    ],
+    "Actividades de los hogares: como empleadores de personal doméstico y como productores de bienes y servicios para uso propio": [
+        "Actividades de los hogares como empleadores de personal doméstico",
+        "Actividades de los hogares como productores de bienes y servicios para uso propio",
+    ],
+    "Actividades de organizaciones y organismos extraterritoriales": [
+        "Actividades de organizaciones y organismos extraterritoriales",
+    ],
+    "Actividades financieras y de seguros": [
+        "Actividades auxiliares a los servicios financieros y a los seguros",
+        "Seguros, reaseguros y fondos de pensiones, excepto Seguridad Social obligatoria",
+        "Servicios financieros, excepto seguros y fondos de pensiones",
+    ],
+    "Actividades inmobiliarias": [
+        "Actividades inmobiliarias",
+    ],
+    "Actividades profesionales, científicas y técnicas": [
+        "Actividades de las sedes centrales; actividades de consultoría de gestión empresarial",
+        "Actividades jurídicas y de contabilidad",
+        "Actividades veterinarias",
+        "Investigación y desarrollo",
+        "Otras actividades profesionales, científicas y técnicas",
+        "Publicidad y estudios de mercado",
+        "Servicios técnicos de arquitectura e ingeniería; ensayos y análisis técnicos",
+    ],
+    "Actividades sanitarias y de servicios sociales": [
+        "Actividades de servicios sociales sin alojamiento",
+        "Actividades sanitarias",
+        "Asistencia en establecimientos residenciales",
+    ],
+    "Administración pública y defensa: seguridad social obligatoria": [
+        "Administración pública y defensa: seguridad social obligatoria",
+    ],
+    "Agricultura, ganadería, silvicultura y pesca": [
+        "Agricultura, ganadería, caza y servicios relacionados con las mismas",
+        "Pesca y acuicultura",
+        "Silvicultura y explotación forestal",
+    ],
+    "Comercio al por mayor y al por menor: reparación de vehículos de motor y motocicletas": [
+        "Comercio al por mayor e intermediarios del comercio, excepto de vehículos de motor y motocicletas",
+        "Comercio al por menor, excepto de vehículos de motor y motocicletas",
+        "Venta y reparación de vehículos de motor y motocicletas",
+    ],
+    "Construcción": [
+        "Actividades de construcción especializada",
+        "Construcción de edificios",
+        "Ingeniería civil",
+    ],
+    "Educación": [
+        "Educación",
+    ],
+    "Hostelería": [
+        "Servicios de alojamiento",
+        "Servicios de comidas y bebidas",
+    ],
+    "Industria manufacturera": [
+        "Artes gráficas y reproducción de soportes grabados: impresión, encuadernación",
+        "Confección de prendas de vestir",
+        "Coquerías y refino de petróleo",
+        "Fabricación de bebidas",
+        "Fabricación de maquinaria y equipo n.c.o.p.",
+        "Fabricación de material y equipo eléctrico",
+        "Fabricación de muebles",
+        "Fabricación de otro material de transporte",
+        "Fabricación de otros productos minerales no metálicos",
+        "Fabricación de productos de caucho y plásticos",
+        "Fabricación de productos farmacéuticos",
+        "Fabricación de productos informáticos, electrónicos y ópticos",
+        "Fabricación de productos metálicos, excepto maquinaria y equipo",
+        "Fabricación de vehículos de motor, remolques y semirremolques",
+        "Industria de la alimentación",
+        "Industria de la madera y del corcho, excepto muebles; cestería y espartería",
+        "Industria del cuero y del calzado",
+        "Industria del papel",
+        "Industria del tabaco",
+        "Industria química",
+        "Industria textil",
+        "Metalurgia; fabricación de productos de hierro, acero y ferroaleaciones",
+        "Otras industrias manufactureras",
+        "Reparación e instalación de maquinaria y equipo",
+    ],
+    "Industrias extractivas": [
+        "Actividades de apoyo a las industrias extractivas",
+        "Extracción de antracita, hulla y lignito",
+        "Extracción de crudo de petróleo y gas natural",
+        "Extracción de minerales metálicos",
+        "Otras industrias extractivas",
+    ],
+    "Información y comunicaciones": [
+        "Actividades cinematográficas, de vídeo y de programas de televisión, grabación de sonido y edición musical",
+        "Actividades de programación y emisión de radio y televisión",
+        "Edición",
+        "Programación, consultoría y otras actividades relacionadas con la informática",
+        "Servicios de información",
+        "Telecomunicaciones",
+    ],
+    "Otros servicios": [
+        "Actividades asociativas",
+        "Otros servicios personales",
+        "Reparación de ordenadores, efectos personales y artículos de uso doméstico",
+    ],
+    "Sin informar": [
+        "Sin informar",
+    ],
+    "Suministro de agua, actividades de saneamiento, gestión de residuos y descontaminación": [
+        "Actividades de descontaminación y otros servicios de gestión de residuos",
+        "Captación, depuración y distribución de agua",
+        "Recogida y tratamiento de aguas residuales",
+        "Recogida, tratamiento y eliminación de residuos; valorización",
+    ],
+    "Suministro de energía eléctrica, gas, vapor y aire acondicionado": [
+        "Suministro de energía eléctrica, gas, vapor y aire acondicionado",
+    ],
+    "Transporte y almacenamiento": [
+        "Actividades postales y de correos",
+        "Almacenamiento y actividades anexas al transporte",
+        "Transporte aéreo",
+        "Transporte marítimo y por vías navegables interiores",
+        "Transporte terrestre y por tubería",
+    ],
+}
+sectorEmpresa = list(actividadesPorSector)
 
 localidades = [
   "ADEMUZ",

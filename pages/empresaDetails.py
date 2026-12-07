@@ -3,9 +3,10 @@ import pandas as pd
 from page_utils import apply_page_config
 from modules.data_base import getEquals, upsert, updateTutores,getEquals, getPracticas,logError, getCiclosYAreas
 from navigation import make_sidebar
-from modules.oferta_form import nueva_oferta, nueva_oferta_abierta, abrir_nueva_oferta, acciones_oferta, _si_no
+from modules.oferta_form import nueva_oferta, nueva_oferta_abierta, abrir_nueva_oferta, acciones_oferta, _si_no, mostrar_info_adicional
+from modules.empresa_campos import campos_empresa, campos_responsable, tipo_documento_empresa_input
 from modules.forms_helper import file_size_bytes, selector_provincia_localidad
-from variables import empresasTabla, max_file_size, necesidadFP, estados, aniosList, localidades,estados as estadosPractica, tutoresTabla,practicaTabla,linkCalendar,carpetaPractica,locale_tabla_principal
+from variables import tipo_documento, empresasTabla, max_file_size, necesidadFP, estados, aniosList, localidades,estados as estadosPractica, tutoresTabla,practicaTabla,linkCalendar,carpetaPractica,locale_tabla_principal
 from st_aggrid import AgGrid, GridOptionsBuilder, GridUpdateMode, DataReturnMode
 from modules.drive_helper import list_drive_files, upload_to_drive,folderNamePractica,archivoNombre
 
@@ -85,14 +86,19 @@ with tabEmpresa:
         empresa = df_empresas.iloc[0].to_dict()
         with st.expander(f"Empresa: {empresa['nombre']}", expanded=True):
             new_nombre = st.text_input("Nombre", empresa.get("nombre", ""))
-            new_direccion = st.text_input("Dirección", empresa.get("direccion", ""))
+            new_direccion = st.text_input("Dirección fiscal o social", empresa.get("direccion", ""))
             new_provincia, new_localidad = selector_provincia_localidad(
                 "mi_empresa", empresa.get("provincia"), empresa.get("localidad"),
             )
-            st.write("**CIF**")
-            st.info(empresa.get("CIF", "N/A"))
+            col_tipo, col_doc = st.columns([1, 2])
+            with col_tipo:
+                tipo_doc = tipo_documento_empresa_input("mi_empresa", empresa)
+            with col_doc:
+                st.text_input("Documento", empresa.get("CIF", "N/A"), disabled=True)
             new_telefono = st.text_input("Teléfono", empresa.get("telefono", ""))
             new_email = st.text_input("Email", empresa.get("email_empresa", ""))
+            datos_empresa = campos_empresa("mi_empresa", empresa)
+            datos_responsable = campos_responsable("mi_empresa", empresa)
 
             if st.button("💾 Actualizar empresa"):
                 upsert(empresasTabla, {
@@ -102,7 +108,10 @@ with tabEmpresa:
                         "provincia": new_provincia,
                         "localidad": new_localidad,
                         "telefono": new_telefono,
-                        "email_empresa": new_email
+                        "email_empresa": new_email,
+                        "tipo_documento": tipo_doc,
+                        **datos_empresa,
+                        **datos_responsable,
                     }, keys=["CIF"])
 
                 st.toast("Empresa actualizada correctamente",duration='short', icon="✅"); 
@@ -172,6 +181,7 @@ with tabOferta:
 
                     st.write(f"**Contrato:** {_si_no(fp.get('contrato'))}")
                     st.write(f"**Vehículo:** {_si_no(fp.get('vehiculo'))}")
+                    mostrar_info_adicional(fp)
 
                     st.divider()
                     if st.session_state.tutores is None:
@@ -187,10 +197,12 @@ with tabTutores:
         if st.session_state.tutores is None:
             st.session_state.tutores = getEquals(tutoresTabla,{"cif_empresa": cif})
         if not st.session_state.tutores:
-            columnas = ["id", "created_at", "nombre", "email", "nif", "cif_empresa","telefono"]
+            columnas = ["id", "created_at", "nombre", "email", "tipo_documento", "nif", "cif_empresa","telefono"]
             df_tutores = pd.DataFrame(columns=columnas)
         else:
             df_tutores = pd.DataFrame(st.session_state.tutores)
+            if "tipo_documento" not in df_tutores.columns:
+                df_tutores["tipo_documento"] = None
         
         edited_t = st.data_editor(
                         df_tutores,
@@ -201,7 +213,10 @@ with tabTutores:
                                 "email": "Email",
                                 "telefono": "telefono",  
                                 "oferta":None,
-                                "nif": "NIF",
+                                "tipo_documento": st.column_config.SelectboxColumn(
+                                    "Tipo documento", options=tipo_documento
+                                ),
+                                "nif": "Nº documento",
                                 "cif_empresa":None
                             },
                             num_rows="dynamic",

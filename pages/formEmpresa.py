@@ -3,7 +3,7 @@ import json
 import logging
 import random
 import smtplib
-from datetime import datetime, time
+from datetime import date, datetime, time
 from httpx import HTTPError
 from modules.forms_helper import required_ok, slug, render_requisitos, selector_provincia, selector_localidad
 from modules.data_base import upsert,add, upsertCustome,getCiclosYAreas,getEqual
@@ -11,7 +11,7 @@ from modules.emailSender import send_welcome_email
 from modules.privacidad import render_aviso_legal, datos_aceptacion
 from postgrest.exceptions import APIError
 from streamlit_javascript import st_javascript
-from variables import empresaEstadosTabla,formTabla,empresasTabla,necesidadFP,estados,tutoresTabla,localidades,provincias,localidadesPorProvincia,sectorEmpresa,usuariosTabla,idiomasRequisitos,nivelesIdioma,skillsRequisitos
+from variables import tipo_documento_empresa, tipo_documento, tiposEmpresa, empresaEstadosTabla,formTabla,empresasTabla,necesidadFP,estados,tutoresTabla,localidades,provincias,localidadesPorProvincia,sectorEmpresa,actividadesPorSector,usuariosTabla,idiomasRequisitos,nivelesIdioma,skillsRequisitos
 
 logger = logging.getLogger(__name__)
 DRAFT_STORAGE_KEY = "form_empresa_draft_v1"
@@ -69,20 +69,27 @@ draft_widget_keys = [
     "nombre_empresa",
     "nombre_contacto",
     "sector",
+    "actividad_principal",
     "telefono_contacto",
     "direccion",
     "email_contacto",
     "cp",
     "nombre_responsable",
+    "apellidos_responsable",
+    "tipo_doc_responsable",
+    "tipo_empresa",
+    "dependiente_gva",
     "provincia",
     "localidad",
     "nie_responsable",
+    "tipo_doc_empresa",
     "cif",
     "fin",
     "inicio",
     "pagina_web",
     "nombre_tutor",
     "email_tutor",
+    "tipo_doc_tutor",
     "nif_tutor",
     "telefono_tutor",
     "direccion_centro",
@@ -91,20 +98,30 @@ draft_widget_keys = [
     "localidad_centro",
     "posible_contrato",
     "vehiculo",
+    "horario_alumno",
+    "fecha_inicio_prevista",
+    "observaciones",
     "req_idiomas",
     "req_skills",
     "req_otros",
 ]
 valid_widget_options = {
     "sector": sectorEmpresa,
+    "actividad_principal": [a for lista in actividadesPorSector.values() for a in lista],
     "provincia": provincias,
     "provincia_centro": provincias,
     "localidad": [l for lista in localidadesPorProvincia.values() for l in lista],
     "localidad_centro": [l for lista in localidadesPorProvincia.values() for l in lista],
     "posible_contrato": ["Sí", "No"],
     "vehiculo": ["Sí", "No"],
+    "tipo_doc_empresa": tipo_documento_empresa,
+    "tipo_doc_responsable": tipo_documento,
+    "tipo_doc_tutor": tipo_documento,
+    "tipo_empresa": tiposEmpresa,
+    "dependiente_gva": ["Sí", "No"],
 }
 time_widget_keys = {"fin", "inicio"}
+date_widget_keys = {"fecha_inicio_prevista"}
 list_widget_options = {"req_idiomas": idiomasRequisitos, "req_skills": skillsRequisitos}
 for idioma in idiomasRequisitos:
     nivel_key = f"req_nivel_{slug(idioma)}"
@@ -157,6 +174,16 @@ def load_form_draft():
                     value = time.fromisoformat(value)
                 except ValueError:
                     continue
+            elif key in date_widget_keys:
+                if value is None:
+                    pass
+                elif not isinstance(value, str):
+                    continue
+                else:
+                    try:
+                        value = date.fromisoformat(value)
+                    except ValueError:
+                        continue
             elif key.startswith("chk_"):
                 if not isinstance(value, bool):
                     continue
@@ -182,7 +209,7 @@ def save_form_draft():
         if key not in st.session_state:
             continue
         value = st.session_state[key]
-        if isinstance(value, time):
+        if isinstance(value, (time, date)):
             value = value.isoformat()
         draft[key] = value
 
@@ -249,17 +276,40 @@ col1, col2 = st.columns(2)
 with col1:
     nombre_empresa = input_requerido("Nombre de la empresa *", key="nombre_empresa")
 with col2:
-    nombre_contacto = input_requerido("Nombre de la persona que rellena el formulario *", key="nombre_contacto")
+    nombre_contacto = input_requerido("Gerente *", key="nombre_contacto")
 
 col1, col2 = st.columns(2)
 with col1:
-    sector = st.selectbox("Sector de la empresa *", (sectorEmpresa), key="sector")
+    tipo_empresa = st.selectbox("Tipo de empresa *", tiposEmpresa, key="tipo_empresa")
 with col2:
-    telefono_contacto = input_requerido("Teléfono de contacto *", key="telefono_contacto")
+    dependiente_gva = st.radio(
+        "¿Es dependiente de la GVA? *",
+        ["No", "Sí"],
+        horizontal=True,
+        key="dependiente_gva",
+    )
 
 col1, col2 = st.columns(2)
 with col1:
-    direccion = input_requerido("Dirección *", key="direccion")
+    tipo_doc_empresa = st.selectbox(
+        "Tipo de documento de la empresa *", tipo_documento_empresa, key="tipo_doc_empresa"
+    )
+with col2:
+    cif = input_requerido(f"{tipo_doc_empresa} de la empresa *", key="cif")
+
+sector = st.selectbox("Grupo de actividad / Sector *", sectorEmpresa, key="sector")
+actividades_sector = actividadesPorSector.get(sector, [])
+if st.session_state.get("actividad_principal") not in actividades_sector:
+    st.session_state.pop("actividad_principal", None)
+actividad_principal = st.selectbox(
+    "Actividad principal desarrollada *", actividades_sector, key="actividad_principal"
+)
+
+telefono_contacto = input_requerido("Teléfono de contacto *", key="telefono_contacto")
+
+col1, col2 = st.columns(2)
+with col1:
+    direccion = input_requerido("Dirección fiscal o social *", key="direccion")
 with col2:
     email_contacto = input_requerido("Email de contacto *", key="email_contacto")
 
@@ -267,7 +317,7 @@ col1, col2 = st.columns(2)
 with col1:
     cp = input_requerido("Código Postal *", key="cp")
 with col2:
-    nombre_responsable = input_requerido("Nombre del responsable legal *", key="nombre_responsable")
+    pagina_web = st.text_input("Página web", key="pagina_web")
 
 col1, col2 = st.columns(2)
 with col1:
@@ -275,19 +325,28 @@ with col1:
 with col2:
     localidad = selector_localidad("localidad", provincia)
 
-nie_responsable = input_requerido("NIF del responsable legal *", key="nie_responsable")
-
-col1, col2 = st.columns(2)
-with col1:
-    cif = input_requerido("CIF *", key="cif")
-with col2:
-    horario_fin = st.time_input("Horario Empresa fin *", step=900, key="fin")
-
 col1, col2 = st.columns(2)
 with col1:
     horario_inicio = st.time_input("Horario Empresa inicio *", step=900, key="inicio")
 with col2:
-    pagina_web = st.text_input("Página web", key="pagina_web")
+    horario_fin = st.time_input("Horario Empresa fin *", step=900, key="fin")
+st.divider()
+st.write("DATOS DEL RESPONSABLE LEGAL")
+col1, col2 = st.columns(2)
+with col1:
+    nombre_responsable = input_requerido("Nombre del responsable legal *", key="nombre_responsable")
+with col2:
+    apellidos_responsable = input_requerido("Apellidos del responsable legal *", key="apellidos_responsable")
+
+col1, col2 = st.columns(2)
+with col1:
+    tipo_doc_responsable = st.selectbox(
+        "Tipo de documento del responsable legal *", tipo_documento, key="tipo_doc_responsable"
+    )
+with col2:
+    nie_responsable = input_requerido(
+        f"{tipo_doc_responsable} del responsable legal *", key="nie_responsable"
+    )
 st.divider()
 st.write("DATOS DEL TUTOR DE LA EMPRESA (PERSONA QUE SE ENCARGARÁ DE SEGUIR AL ALUMNO EN FORMACIONES)")
 col1, col2 = st.columns(2)
@@ -298,9 +357,11 @@ with col2:
 
 col1, col2 = st.columns(2)
 with col1:
-    nif_tutor = input_requerido("NIF del tutor *", key="nif_tutor")
+    tipo_doc_tutor = st.selectbox("Tipo de documento del tutor *", tipo_documento, key="tipo_doc_tutor")
 with col2:
-    telefono_tutor = input_requerido("Teléfono del tutor *", key="telefono_tutor")
+    nif_tutor = input_requerido(f"{tipo_doc_tutor} del tutor *", key="nif_tutor")
+
+telefono_tutor = input_requerido("Teléfono del tutor *", key="telefono_tutor")
 st.divider()
 st.write("DIRECCIÓN DEL CENTRO DE TRABAJO DONDE SE REALIZARÁN LAS FORMACIONES")
 direccion_centro = st.text_input("Dirección del centro de trabajo", key="direccion_centro")
@@ -324,6 +385,18 @@ vehiculo = st.radio(
     horizontal=True,
     key="vehiculo",
 )
+horario_alumno = st.text_input(
+    "Horario aproximado que realizará el alumno",
+    placeholder="Ej.: lunes a viernes de 9:00 a 14:00",
+    key="horario_alumno",
+)
+fecha_inicio_prevista = st.date_input(
+    "Fecha prevista de inicio",
+    value=None,
+    format="DD/MM/YYYY",
+    key="fecha_inicio_prevista",
+)
+observaciones = st.text_area("Observaciones", key="observaciones")
 st.divider()
 # --- Ciclos y cantidad ---
 st.write("¿DE QUE CICLO/S FORMATIVO/S OS INTERESA INCORPORAR ALUMNOS EN FORMACIONES Y CANTIDAD DE ALUMNO POR CADA UNO?(Puedes seleccionar uno o varios)")
@@ -401,17 +474,25 @@ for ciclo in selected_ciclos:
 # ---------------------------------
 required_fields = {
     "Nombre empresa": nombre_empresa,
-    "Dirección": direccion,
+    "Dirección fiscal o social": direccion,
     "CP": cp,
     "Localidad": localidad,
-    "CIF": cif,
+    "Tipo de empresa": tipo_empresa,
+    "Dependiente de GVA": dependiente_gva,
+    "Grupo de actividad / Sector": sector,
+    "Actividad principal": actividad_principal,
+    "Tipo documento empresa": tipo_doc_empresa,
+    "Documento empresa": cif,
     "Persona contacto": nombre_contacto,
     "Teléfono contacto": telefono_contacto,
     "Email contacto": email_contacto,
-    "Responsable legal": nombre_responsable,
-    "NIE responsable": nie_responsable,
+    "Nombre responsable legal": nombre_responsable,
+    "Apellidos responsable legal": apellidos_responsable,
+    "Tipo documento responsable": tipo_doc_responsable,
+    "Documento responsable": nie_responsable,
     "Tutor": nombre_tutor,
-    "NIF tutor": nif_tutor,
+    "Tipo documento tutor": tipo_doc_tutor,
+    "Documento tutor": nif_tutor,
     "Email tutor": email_tutor,
     "Teléfono tutor": telefono_tutor,
     "Horario inicio": horario_inicio,
@@ -453,14 +534,20 @@ if submit:
             "codigo_postal": cp.strip(),
             "provincia": provincia,
             "localidad": localidad.strip(),
+            "tipo_documento": tipo_doc_empresa,
             "CIF": cif.strip().upper(),
+            "tipo_empresa": tipo_empresa,
+            "dependiente_gva": dependiente_gva == "Sí",
             "telefono": telefono_contacto.strip(),
             "email_empresa": email_contacto.strip().lower(),
             "responsable_legal": nombre_responsable.strip(),
+            "apellidos_responsable_legal": apellidos_responsable.strip(),
+            "tipo_documento_responsable_legal": tipo_doc_responsable,
             "nif_responsable_legal": nie_responsable.strip(),
             "horario": str(horario_inicio) + " - " + str(horario_fin),
             "pagina_web": pagina_web.strip(),
-            "sectorEmpresa": sector.strip()
+            "sectorEmpresa": sector.strip(),
+            "actividad_principal": actividad_principal,
 
         } | datos_aceptacion("empresa")
         ofertaPayload={
@@ -469,6 +556,9 @@ if submit:
             "ciclos_formativos": cantidades,
             "puestos": puestos_seleccionados,
             "requisitos": requisitos.strip(),
+            "horario_alumno": horario_alumno.strip(),
+            "fecha_inicio_prevista": fecha_inicio_prevista.isoformat() if fecha_inicio_prevista else None,
+            "observaciones": observaciones.strip(),
             "estado": estados[4],
             "direccion_empresa": direccion.strip() if not direccion_centro.strip() else direccion_centro.strip(),
             "cp_empresa": cp.strip() if not cp_centro.strip() else cp_centro.strip(),
@@ -495,6 +585,7 @@ if submit:
             tutor = upsertCustome(tutoresTabla, {
                 "cif_empresa": empresa_cif,
                 "nombre": nombre_tutor.strip(),
+                "tipo_documento": tipo_doc_tutor,
                 "nif": nif_tutor.strip().upper(),
                 "email": email_tutor.strip().lower(),
                 "telefono": telefono_tutor.strip()

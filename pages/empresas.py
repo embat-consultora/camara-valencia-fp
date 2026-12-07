@@ -2,12 +2,13 @@ import streamlit as st
 import pandas as pd
 import os
 from modules.data_base import get, getEquals, update, upsert,upsertCustome, getCiclosYAreas, updateTutores
-from modules.oferta_form import nueva_oferta, nueva_oferta_abierta, abrir_nueva_oferta, acciones_oferta, _si_no
+from modules.oferta_form import nueva_oferta, nueva_oferta_abierta, abrir_nueva_oferta, acciones_oferta, _si_no, mostrar_info_adicional
+from modules.empresa_campos import campos_empresa, campos_responsable, tipo_documento_empresa_input, empresas_para_excel, campos_importacion, ayuda_valores_importacion
 from page_utils import apply_page_config
 from pathlib import Path
 from navigation import make_sidebar
 from modules.forms_helper import leer_csv, selector_provincia_localidad
-from variables import empresasTabla, necesidadFP, estados, aniosList,bodyEmailsEmpresa, tutoresTabla,usuariosTabla,localidades
+from variables import tipo_documento, empresasTabla, necesidadFP, estados, aniosList,bodyEmailsEmpresa, tutoresTabla,usuariosTabla,localidades
 from datetime import datetime
 from modules.emailSender import send_email,send_welcome_email
 import re
@@ -63,7 +64,7 @@ with tab1:
             df_empresas.sort_values(by="created_at", ascending=False, inplace=True)
         else: 
             df_empresas.sort_values(by="nombre", ascending=True, inplace=True)
-        df_empresas.to_excel(temp_path, index=False)
+        empresas_para_excel(df_empresas).to_excel(temp_path, index=False)
         with open(temp_path, "rb") as f:
             st.download_button(
                 label="⬇️ Descargar empresas (.xlsx)",
@@ -81,12 +82,15 @@ with tab1:
         "created_at_fmt":"Creada",
         "CIF": "CIF",
         "nombre": "Nombre",
-        "direccion": "Dirección",
+        "tipo_empresa": "Tipo",
+        "sectorEmpresa": "Sector",
+        "direccion": "Dirección fiscal o social",
         "localidad": "Localidad",
         "telefono": "Teléfono",
         "email_empresa": "Email"
     }
-    df_view = df_empresas[list(cols_map.keys())].rename(columns=cols_map)
+    # reindex: older rows (or a DB without the new columns) show them empty instead of failing
+    df_view = df_empresas.reindex(columns=list(cols_map.keys())).rename(columns=cols_map)
 
     # --- HIGHLIGHT A LA FILA MÁS RECIENTE ---
     ultima_fecha = df_empresas["created_at"].max().date()
@@ -116,13 +120,19 @@ with tab1:
         with tabEditar:
             st.subheader(f"Editar Empresa: {empresa.get('nombre', '')}")
             new_nombre = st.text_input("Nombre", empresa.get("nombre", ""))
-            new_direccion = st.text_input("Dirección", empresa.get("direccion", ""))
+            new_direccion = st.text_input("Dirección fiscal o social", empresa.get("direccion", ""))
             new_provincia, new_localidad = selector_provincia_localidad(
                 f"emp_{empresa_id}", empresa.get("provincia"), empresa.get("localidad"),
             )
-            new_cif = st.text_input("CIF", empresa.get("CIF", ""), disabled=True)
+            col_tipo, col_doc = st.columns([1, 2])
+            with col_tipo:
+                tipo_doc = tipo_documento_empresa_input(f"emp_{empresa_id}", empresa)
+            with col_doc:
+                new_cif = st.text_input("Documento", empresa.get("CIF", ""), disabled=True)
             new_telefono = st.text_input("Teléfono", empresa.get("telefono", ""))
             new_email = st.text_input("Email", empresa.get("email_empresa", ""))
+            datos_empresa = campos_empresa(f"emp_{empresa_id}", empresa)
+            datos_responsable = campos_responsable(f"emp_{empresa_id}", empresa)
 
             if st.button("💾 Actualizar empresa"):
                 update(
@@ -134,7 +144,10 @@ with tab1:
                         "localidad": new_localidad,
                         "CIF": new_cif,
                         "telefono": new_telefono,
-                        "email_empresa": new_email
+                        "email_empresa": new_email,
+                        "tipo_documento": tipo_doc,
+                        **datos_empresa,
+                        **datos_responsable,
                     },{
                     "id":empresa_id
                     }
@@ -209,6 +222,7 @@ with tab1:
 
                         st.write(f"**Contrato:** {_si_no(fp.get('contrato'))}")
                         st.write(f"**Vehículo:** {_si_no(fp.get('vehiculo'))}")
+                        mostrar_info_adicional(fp)
 
                         st.divider()
                         acciones_oferta(fp, i, areas_map, tutores_empresa)
@@ -234,8 +248,10 @@ with tab1:
             st.caption('Agrega, modifica o elimina tutores usando la tabla: posiciona el ratón sobre la tabla y podrás ver las opciones. Luego presiona "Actualizar Tutores".')
             if tutores_empresa:
                 df_tutores = pd.DataFrame(tutores_empresa)
+                if "tipo_documento" not in df_tutores.columns:
+                    df_tutores["tipo_documento"] = None
             else:
-                df_tutores = pd.DataFrame(columns=["id", "created_at", "nombre", "email", "nif", "cif_empresa", "telefono"])
+                df_tutores = pd.DataFrame(columns=["id", "created_at", "nombre", "email", "tipo_documento", "nif", "cif_empresa", "telefono"])
             key_editor = f"editor_tutores_{empresa_id}"
             # Inside a form: edits don't rerun the page until "Actualizar Tutores" is pressed
             with st.form(f"form_tutores_{empresa_id}", border=False):
@@ -248,7 +264,10 @@ with tab1:
                         "email": "Email",
                         "telefono": "Teléfono",
                         "oferta": None,
-                        "nif": "NIF",
+                        "tipo_documento": st.column_config.SelectboxColumn(
+                            "Tipo documento", options=tipo_documento
+                        ),
+                        "nif": "Nº documento",
                         "cif_empresa": None,
                     },
                     num_rows="dynamic",
@@ -288,21 +307,25 @@ with tab2:
         fk = st.session_state.form_registro_key
         with st.container(border=True):
             nombre_empresa = st.text_input("Nombre de la empresa", key=f"nueva_emp_nombre_{fk}")
-            direccion = st.text_input("Dirección", key=f"nueva_emp_direccion_{fk}")
+            direccion = st.text_input("Dirección fiscal o social", key=f"nueva_emp_direccion_{fk}")
             cp = st.text_input("Código Postal", key=f"nueva_emp_cp_{fk}")
             provincia, localidad = selector_provincia_localidad(f"nueva_empresa_{fk}")
-            cif = st.text_input("CIF *", key=f"nueva_emp_cif_{fk}")
+            col_tipo, col_doc = st.columns([1, 2])
+            with col_tipo:
+                tipo_doc = tipo_documento_empresa_input(f"nueva_emp_{fk}")
+            with col_doc:
+                cif = st.text_input("Documento *", key=f"nueva_emp_cif_{fk}")
+            datos_empresa = campos_empresa(f"nueva_emp_{fk}")
             nombre_contacto = st.text_input("Nombre de la persona que rellena el formulario", key=f"nueva_emp_contacto_{fk}")
             telefono_contacto = st.text_input("Teléfono de contacto", key=f"nueva_emp_telefono_{fk}")
             email_contacto = st.text_input("Email de contacto", key=f"nueva_emp_email_{fk}")
-            nombre_responsable = st.text_input("Nombre del responsable legal", key=f"nueva_emp_responsable_{fk}")
-            nie_responsable = st.text_input("NIF del responsable legal", key=f"nueva_emp_nif_{fk}")
+            datos_responsable = campos_responsable(f"nueva_emp_{fk}")
             horario = st.text_input("Horario Empresa", key=f"nueva_emp_horario_{fk}")
             pagina_web = st.text_input("Página web", key=f"nueva_emp_web_{fk}")
             submitted = st.button("Crear Empresa", key=f"nueva_emp_crear_{fk}")
             if submitted:
                 if not cif or cif.strip() == "":
-                    st.warning("⚠️ El campo CIF es obligatorio")
+                    st.warning("⚠️ El documento de la empresa es obligatorio")
                 else:
                     try:
                         upsert(
@@ -317,8 +340,9 @@ with tab2:
                                 "telefono": telefono_contacto,
                                 "email_empresa": email_contacto,
                                 "nombre_rellena": nombre_contacto,
-                                "responsable_legal": nombre_responsable,
-                                "nif_responsable_legal": nie_responsable,
+                                "tipo_documento": tipo_doc,
+                                **datos_empresa,
+                                **datos_responsable,
                                 "horario": horario,
                                 "pagina_web": pagina_web,
                             },
@@ -349,15 +373,26 @@ with tab2:
         # 1. Excel de muestra
         sample_df = pd.DataFrame({
             "CIF": [""],# obligatorio
+            "tipo_documento": [""],
             "nombre": [""],
+            "tipo_empresa": [""],
+            "dependiente_gva": [""],
+            "sector": [""],
+            "actividad_principal": [""],
             "direccion": [""],
             "codigo_postal": [""],
             "localidad": [""],
             "provincia": [""],
             "email_empresa": [""],
             "telefono": [""],
+            "pagina_web": [""],
+            "responsable_legal": [""],
+            "apellidos_responsable_legal": [""],
+            "tipo_documento_responsable_legal": [""],
+            "nif_responsable_legal": [""],
             "tutor": [""],
             "tutor_email": [""],
+            "tipo_documento_tutor": [""],
             "nif_tutor":[""]
         })
         sample_csv_path = Path(tempfile.gettempdir()) / "empresa_muestra.csv"
@@ -372,6 +407,7 @@ with tab2:
             )
 
         st.info("Sube un archivo CSV. Solo el CIF es obligatorio. El resto de las columnas son opcionales. Intenta que ninguna fila quede vacia")
+        ayuda_valores_importacion()
 
         # 2. File uploader
         uploaded_csv = st.file_uploader(
@@ -457,6 +493,13 @@ with tab2:
                                 "localidad": row.get("localidad", "").strip(),
                                 "telefono": row.get("telefono", "").strip(),
                             }
+                            # Province and the new fields: only when filled in, so re-importing
+                            # a company doesn't wipe what was saved before
+                            if row.get("provincia", "").strip():
+                                data["provincia"] = row.get("provincia", "").strip()
+                            campos_nuevos, tipo_doc_tutor, avisos = campos_importacion(row)
+                            data |= campos_nuevos
+                            errores += [f"CIF {cif}: {a} — se importó sin ese dato." for a in avisos]
 
                             data_tutor = {
                                 "nombre": row.get("tutor", "").strip(),
@@ -464,6 +507,8 @@ with tab2:
                                 "nif":row.get("nif_tutor", "").strip(),
                                 "cif_empresa": cif,
                             }
+                            if tipo_doc_tutor:
+                                data_tutor["tipo_documento"] = tipo_doc_tutor
                             # 4️⃣ Insert/update
                             try:
                                 upsert(empresasTabla, data, keys=["CIF"])

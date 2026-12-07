@@ -218,6 +218,7 @@ def updateTutores(cambios, df_original, cif=None):
         if email and nombre:
             try:
                 add(tutoresTabla, {
+                    "tipo_documento": new_row.get("tipo_documento"),
                     "nif":nif,
                     "nombre": nombre,
                     "email": email,
@@ -242,7 +243,7 @@ def updateTutores(cambios, df_original, cif=None):
         email_orig = fila_orig["email"]
         
         try:
-            cambios_tutor = {k: v for k, v in mods.items() if k in ["nombre", "email", "nif", "activo","telefono"]}
+            cambios_tutor = {k: v for k, v in mods.items() if k in ["nombre", "email", "tipo_documento", "nif", "activo","telefono"]}
             cambios_usuario = {k: v for k, v in mods.items() if k in ["password", "email"]}
             if cambios_tutor:
                 update(tutoresTabla, mods, {"id": id_tutores})

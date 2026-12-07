@@ -1,4 +1,5 @@
 import streamlit as st
+from datetime import date
 from modules.data_base import crearOfertaEmpresa, eliminarOferta, actualizarOfertaEmpresa, ofertaSinAsignaciones, minimoAlumnosPorCiclo
 from modules.forms_helper import render_requisitos, requisitos_a_estado, slug, selector_provincia_localidad
 from variables import aniosList
@@ -95,6 +96,7 @@ def nueva_oferta(empresa, ciclos_lista, areas_map, tutores_empresa, anio_actual)
             "¿Se necesita vehículo propio para acceder a las instalaciones? *",
             ["Sí", "No"], index=None, horizontal=True, key=f"{k}_vehiculo",
         )
+        info_adicional = campos_info_adicional(k)
 
         faltan = []
         if not ciclos_sel:
@@ -125,6 +127,7 @@ def nueva_oferta(empresa, ciclos_lista, areas_map, tutores_empresa, anio_actual)
                 "requisitos": requisitos,
                 "contrato": contrato,
                 "vehiculo": vehiculo,
+                **info_adicional,
             }
             if tutor_id is not None:
                 campos["tutor"] = tutor_id
@@ -136,6 +139,48 @@ def nueva_oferta(empresa, ciclos_lista, areas_map, tutores_empresa, anio_actual)
             cerrar_nueva_oferta(cif)
             st.toast("Oferta creada", icon="✅")
             st.rerun()
+
+
+def campos_info_adicional(k, fp=None):
+    """Student's approximate schedule, planned start date and notes.
+    Returns the columns to save in the offer."""
+    fp = fp or {}
+    horario = st.text_input(
+        "Horario aproximado que realizará el alumno", value=fp.get("horario_alumno") or "",
+        placeholder="Ej.: lunes a viernes de 9:00 a 14:00", key=f"{k}_horario_alumno",
+    )
+    fecha_actual = None
+    if fp.get("fecha_inicio_prevista"):
+        try:
+            fecha_actual = date.fromisoformat(str(fp["fecha_inicio_prevista"])[:10])
+        except ValueError:
+            pass
+    fecha = st.date_input(
+        "Fecha prevista de inicio", value=fecha_actual, format="DD/MM/YYYY", key=f"{k}_fecha_inicio_prevista",
+    )
+    observaciones = st.text_area("Observaciones", value=fp.get("observaciones") or "", key=f"{k}_observaciones")
+    return {
+        "horario_alumno": horario.strip(),
+        "fecha_inicio_prevista": fecha.isoformat() if fecha else None,
+        "observaciones": observaciones.strip(),
+    }
+
+
+def mostrar_info_adicional(fp):
+    """Read-only view of the student's schedule, planned start date and notes."""
+    horario = fp.get("horario_alumno")
+    fecha = fp.get("fecha_inicio_prevista")
+    observaciones = fp.get("observaciones")
+    if horario:
+        st.write(f"**Horario aproximado del alumno:** {horario}")
+    if fecha:
+        try:
+            fecha = date.fromisoformat(str(fecha)[:10]).strftime("%d/%m/%Y")
+        except ValueError:
+            pass
+        st.write(f"**Fecha prevista de inicio:** {fecha}")
+    if observaciones:
+        st.markdown(f"**Observaciones:** {observaciones}")
 
 
 def _si_no(valor):
@@ -231,6 +276,7 @@ def editar_oferta(fp, areas_map, tutores=None):
         ["Sí", "No"], index=["Sí", "No"].index(_si_no(fp.get("vehiculo"))),
         horizontal=True, key=f"{k}_vehiculo",
     )
+    info_adicional = campos_info_adicional(k, fp)
 
     sin_area = [c for c, lista in nuevos_puestos.items() if not lista]
     if sin_area:
@@ -248,6 +294,7 @@ def editar_oferta(fp, areas_map, tutores=None):
                 "requisitos": requisitos,
                 "contrato": contrato,
                 "vehiculo": vehiculo,
+                **info_adicional,
                 # without a tutor list keep the saved tutor instead of clearing it
                 **({"tutor": tutor_id} if tutores else {}),
             })
